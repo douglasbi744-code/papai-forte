@@ -74,10 +74,22 @@ async function startAuth() {
   }
   SB.auth.onAuthStateChange((ev, s) => {
     const was = !!session; session = s;
-    if (s && !was) { setSyncInfo({ email: s.user.email }); render(false); pull(true); }
+    if (s && !was) { adoptUser(s.user); render(false); pull(true); }
     if (!s && was) render(false);
   });
-  if (session) { setSyncInfo({ email: session.user.email }); pull(true); }
+  if (session) { adoptUser(session.user); pull(true); }
+}
+// outra conta entrou neste aparelho: os dados guardados aqui eram da conta anterior e não podem ir para a nova
+function adoptUser(u) {
+  const prev = syncInfo().uid;
+  if (prev && prev !== u.id) wipeLocal();
+  setSyncInfo({ uid: u.id, email: u.email });
+}
+function wipeLocal() {
+  clearTimeout(pushT);
+  ['papaiforte.v1', 'papaiforte.ob'].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
+  S = blank(); laudos = null; if (typeof ui !== 'undefined') { ui.ob = null; ui.synced = false; }
+  applyProfile();
 }
 async function signIn() {
   if (!SB) { toast('Sem internet para entrar agora'); return; }
@@ -85,10 +97,13 @@ async function signIn() {
   if (error) toast('Não deu para entrar: ' + error.message);
 }
 async function signOut() {
-  if (!confirm('Sair da conta neste aparelho? Seus dados continuam guardados na nuvem.')) return;
+  if (!confirm('Sair da conta neste aparelho? Seus dados continuam guardados na nuvem e voltam quando você entrar de novo.')) return;
   flush();
+  // garante que tudo foi para a nuvem antes de limpar o aparelho
+  if (syncInfo().pending) { clearTimeout(pushT); await push(); }
+  if (syncInfo().pending && !confirm('Algumas alterações ainda não foram para a nuvem (sem internet). Se sair agora, elas se perdem. Sair mesmo assim?')) return;
   if (SB) await SB.auth.signOut().catch(() => {});
-  session = null; setSyncInfo({ email: null }); render(false);
+  session = null; wipeLocal(); setSyncInfo({ email: null, uid: null, pending: false }); render(false);
 }
 
 // junta dois estados dia a dia; quando os dois têm o mesmo dia, vale o lado alterado por último
