@@ -173,6 +173,35 @@
     return { A: { name: 'Leve (com liberação médica)', ex: [walk, mob] }, B: { name: 'Leve (com liberação médica)', ex: [walk] }, C: { name: 'Leve (com liberação médica)', ex: [walk, mob] } };
   }
 
+  /* ---------- suplementos ---------- */
+  // vegan: true = de origem vegetal (ou existe versão vegana fácil de achar)
+  const SUPPS = [
+    { id: 'whey', label: 'Whey protein', when: 'No lanche (ou no café em dias corridos)' },
+    { id: 'vegprot', label: 'Proteína vegetal (ervilha/arroz)', when: 'No lanche (ou no café em dias corridos)', vegan: true },
+    { id: 'creat', label: 'Creatina', when: '5 g por dia, todo dia, no café da manhã', vegan: true },
+    { id: 'multi', label: 'Multivitamínico', when: '1 por dia, junto com o almoço', vegan: true },
+    { id: 'omega3', label: 'Ômega 3', veganLabel: 'Ômega 3 de algas', when: 'Junto com o almoço ou o jantar', vegan: true },
+    { id: 'vitd', label: 'Vitamina D', when: 'Junto com uma refeição que tenha gordura (almoço)', vegan: true },
+    { id: 'b12', label: 'Vitamina B12', when: 'Conforme orientação. Para veganos é indispensável', vegan: true },
+    { id: 'magnesio', label: 'Magnésio', when: 'À noite, depois do jantar', vegan: true },
+    { id: 'ferro', label: 'Ferro', when: 'Só se exame mostrar falta, longe de café e leite', vegan: true },
+    { id: 'cafeina', label: 'Cafeína / pré-treino', when: '30 min antes do treino. Evite depois das 16 h', vegan: true },
+    { id: 'colageno', label: 'Colágeno', when: 'Qualquer horário (não conta como proteína do plano)' }
+  ];
+  // recomendados para quem é vegano (B12 é obrigatória; os outros cobrem o que mais falta)
+  const VEGAN_SUPPS = ['b12', 'vitd', 'omega3', 'vegprot', 'creat'];
+  const dietOf = p => p.diet && p.diet.vegan ? 'vegan' : p.diet && p.diet.veg ? 'veg' : 'omni';
+  // perfis antigos tinham só whey/creatine como sim/não
+  const suppsOf = p => Array.isArray(p.supps) ? p.supps : [p.whey ? 'whey' : null, p.creatine ? 'creat' : null].filter(Boolean);
+  function suppGuide(p) {
+    const vegan = dietOf(p) === 'vegan', s = suppsOf(p);
+    const items = SUPPS.filter(x => s.includes(x.id)).map(x => ({ name: vegan && x.veganLabel ? x.veganLabel : x.label, when: x.when }));
+    if (p.suppOther) items.push({ name: 'Outros', when: p.suppOther });
+    if (vegan && !s.includes('b12')) items.unshift({ name: '⚠️ Vitamina B12', when: 'Quem é vegano precisa suplementar B12. Converse com um médico ou nutricionista' });
+    items.push({ name: '❌ Termogênicos', when: 'Não usar: pouco efeito, atrapalham sono e pressão' });
+    return items;
+  }
+
   /* ---------- nutrição ---------- */
   const ACT = { sed: 1.2, light: 1.375, mod: 1.55, high: 1.725 };
   const GOALS = {
@@ -216,32 +245,40 @@
   const toMin = t => /^\d\d:\d\d$/.test(t || '') ? +t.slice(0, 2) * 60 + +t.slice(3) : null;
 
   function buildMeals(p, kcal, prot) {
-    const veg = !!(p.diet && p.diet.veg), lac = !!(p.diet && p.diet.lactose), glu = !!(p.diet && p.diet.gluten), whey = !!p.whey, creat = !!p.creatine;
+    const vegan = dietOf(p) === 'vegan', veg = vegan || dietOf(p) === 'veg';
+    const lac = !!(p.diet && p.diet.lactose), glu = !!(p.diet && p.diet.gluten);
+    const s = suppsOf(p), whey = s.includes('whey') || s.includes('vegprot'), creat = s.includes('creat');
+    const shake = vegan || s.includes('vegprot') && !s.includes('whey') ? 'proteína vegetal (ervilha/arroz)' : 'whey';
     const split = { cafe: [0.24, 0.2], almoco: [0.32, 0.3], lanche: [0.17, 0.23], jantar: [0.27, 0.27] };
     const base = { cafe: 450, almoco: 600, lanche: 330, jantar: 520 };
     const mk = id => ({ kcal: round(kcal * split[id][0], 10), prot: round(prot * split[id][1], 5) });
     const f = id => mk(id).kcal / base[id];
-    const protSrc = veg ? 'tofu, ovos, grão-de-bico ou proteína de soja' : 'frango, carne magra ou peixe';
-    const iog = lac ? 'iogurte sem lactose' : 'iogurte natural';
+    const protSrc = vegan ? 'tofu, tempeh, seitan ou proteína de soja' : veg ? 'tofu, ovos, grão-de-bico ou proteína de soja' : 'frango, carne magra ou peixe';
+    const iog = vegan ? 'iogurte vegetal (soja ou coco)' : lac ? 'iogurte sem lactose' : 'iogurte natural';
+    const Iog = iog[0].toUpperCase() + iog.slice(1);
     const pao = glu ? 'tapioca (2 col. de goma) ou cuscuz' : 'pão integral';
+    const paoTxt = n => glu ? pao : `${n} fatia${n > 1 ? 's' : ''} de ${pao}`;
 
-    const eggs = clamp(Math.round(3 * f('cafe')), 1, 5), slices = clamp(Math.round(2 * f('cafe')), 1, 4);
-    const cafe = {
-      plan: `${eggs} ovo${eggs > 1 ? 's' : ''} mexido${eggs > 1 ? 's' : ''}, ${glu ? pao : `${slices} fatia${slices > 1 ? 's' : ''} de ${pao}`}, 1 fruta e café.${whey ? ' Dia corrido: whey + 40 g de aveia + 1 banana.' : ''}${creat ? ' Creatina 5 g aqui.' : ''}`,
-      quick: `${eggs} ovos mexidos, ${glu ? 'tapioca' : `${slices} pães integrais`}, 1 fruta, café${creat ? ' + creatina' : ''}`
-    };
+    const eggs = clamp(Math.round(3 * f('cafe')), 1, 5), slices = clamp(Math.round(2 * f('cafe')), 1, 4), tofu = clamp(round(120 * f('cafe'), 10), 60, 200);
+    const extras = `${whey ? ` Dia corrido: ${shake} + 40 g de aveia + 1 banana.` : ''}${creat ? ' Creatina 5 g aqui.' : ''}${s.includes('b12') ? ' B12 aqui.' : ''}`;
+    const cafe = vegan
+      ? { plan: `${tofu} g de tofu mexido com cúrcuma, ${paoTxt(slices)}, 1 fruta e café.${extras}`, quick: `${tofu} g de tofu mexido, ${glu ? 'tapioca' : `${slices} pães integrais`}, 1 fruta, café${creat ? ' + creatina' : ''}` }
+      : { plan: `${eggs} ovo${eggs > 1 ? 's' : ''} mexido${eggs > 1 ? 's' : ''}, ${paoTxt(slices)}, 1 fruta e café.${extras}`, quick: `${eggs} ovos mexidos, ${glu ? 'tapioca' : `${slices} pães integrais`}, 1 fruta, café${creat ? ' + creatina' : ''}` };
     const pg = clamp(round(150 * f('almoco'), 10), 80, 250), rice = clamp(Math.round(4 * f('almoco')), 2, 8);
     const almoco = {
-      plan: `${pg} g de ${protSrc}, ${rice} colheres de arroz (~${rice * 30} g), 1 concha de feijão, salada à vontade, 1 colher de chá de azeite.`,
+      plan: `${pg} g de ${protSrc}, ${rice} colheres de arroz (~${rice * 30} g), ${vegan ? '1 concha cheia de feijão ou lentilha' : '1 concha de feijão'}, salada à vontade, 1 colher de chá de azeite.`,
       quick: `${pg} g de proteína, ${rice} col. de arroz, 1 concha de feijão, salada, azeite`
     };
     const extraOat = f('lanche') > 1.25 ? ' + 30 g de aveia' : '';
+    const sand = vegan ? 'pasta de grão-de-bico (homus) ou tofu' : veg ? 'ovo' : 'frango ou atum';
     const lanche = whey
-      ? { plan: `${iog[0].toUpperCase() + iog.slice(1)} + 1 dose de whey + 1 fruta${extraOat}. Ou sanduíche integral de ${veg ? 'ovo' : 'frango ou atum'}.`, quick: `${iog[0].toUpperCase() + iog.slice(1)} + whey + 1 fruta${extraOat}` }
-      : { plan: `${iog[0].toUpperCase() + iog.slice(1)} + 1 fruta + 2 ovos cozidos${extraOat}. Ou sanduíche ${glu ? 'de tapioca' : 'integral'} de ${veg ? 'ovo' : 'frango ou atum'}.`, quick: `${iog[0].toUpperCase() + iog.slice(1)} + fruta + 2 ovos cozidos${extraOat}` };
+      ? { plan: `${Iog} + 1 dose de ${shake} + 1 fruta${extraOat}. Ou sanduíche ${glu ? 'de tapioca' : 'integral'} de ${sand}.`, quick: `${Iog} + ${shake === 'whey' ? 'whey' : 'proteína vegetal'} + 1 fruta${extraOat}` }
+      : vegan
+        ? { plan: `${Iog} + 1 fruta + 30 g de castanhas ou pasta de amendoim${extraOat}. Ou sanduíche ${glu ? 'de tapioca' : 'integral'} de ${sand}.`, quick: `${Iog} + fruta + castanhas${extraOat}` }
+        : { plan: `${Iog} + 1 fruta + 2 ovos cozidos${extraOat}. Ou sanduíche ${glu ? 'de tapioca' : 'integral'} de ${sand}.`, quick: `${Iog} + fruta + 2 ovos cozidos${extraOat}` };
     const jg = clamp(round(150 * f('jantar'), 10), 80, 250), carb = clamp(round(150 * f('jantar'), 10), 60, 300);
     const jantar = {
-      plan: `${jg} g de ${protSrc}, ${carb} g de batata, mandioca ou arroz, legumes à vontade.`,
+      plan: `${jg} g de ${protSrc}, ${carb} g de batata, mandioca ou arroz, legumes à vontade.${s.includes('magnesio') ? ' Magnésio à noite, se usar.' : ''}`,
       quick: `${jg} g de proteína, ${carb} g de batata/mandioca/arroz, legumes`
     };
 
@@ -251,7 +288,7 @@
     const tCafe = early ? Math.max(train + 75, wake + 30) : wake + 45;
     const tAlmoco = Math.max(tCafe + 210, 12 * 60), tJantar = Math.max(tAlmoco + 420, 19 * 60 + 30), tLanche = Math.round((tAlmoco + tJantar) / 2 / 15) * 15;
     const meals = [];
-    if (early) meals.push({ id: 'pre', time: hm(train - 15), name: 'Pré-treino', opt: true, kcal: 0, prot: 0, plan: `Café preto. Se bater tontura: 1 banana${whey ? ' ou 1 dose de whey com água' : ''}.` });
+    if (early) meals.push({ id: 'pre', time: hm(train - 15), name: 'Pré-treino', opt: true, kcal: 0, prot: 0, plan: `Café preto${s.includes('cafeina') ? ' ou o pré-treino de cafeína' : ''}. Se bater tontura: 1 banana${whey ? ` ou 1 dose de ${shake} com água` : ''}.` });
     meals.push({ id: 'cafe', time: hm(tCafe), name: 'Café da manhã', ...mk('cafe'), ...cafe });
     meals.push({ id: 'almoco', time: hm(tAlmoco), name: 'Almoço', ...mk('almoco'), ...almoco });
     meals.push({ id: 'lanche', time: hm(tLanche), name: 'Lanche', ...mk('lanche'), ...lanche });
@@ -287,6 +324,9 @@
   function build(p, base) {
     const cond = (p.conditions || []).filter(c => condById[c]);
     const t = targets(p);
+    // proteína vegetal é um pouco menos aproveitada: +10% para veganos
+    if (dietOf(p) === 'vegan') t.prot = round(clamp(t.prot * 1.1, 80, 240), 5);
+    const supps = suppsOf(p);
     const ctx = { place: p.place === 'home' ? 'home' : 'gym', cond, pressao: cond.includes('pressao') };
     const red = cond.some(c => (condById[c] || {}).red);
     const days = (p.days && p.days.length ? p.days : [1, 3, 5]).slice().sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
@@ -299,7 +339,8 @@
     const schedule = {}; days.forEach((d, i) => { schedule[d] = seq[i % seq.length]; });
     const g = GOALS[p.goal] || GOALS.cut;
     const habits = [{ id: 'passos', label: p.activity === 'sed' ? '6 mil passos' : '8 mil passos' }, { id: 'sono', label: 'Sono 7 h' }];
-    if (p.creatine) habits.unshift({ id: 'creat', label: 'Creatina 5 g' });
+    if (supps.some(x => ['multi', 'omega3', 'vitd', 'b12', 'magnesio', 'ferro'].includes(x)) || dietOf(p) === 'vegan') habits.unshift({ id: 'vitas', label: dietOf(p) === 'vegan' ? 'Vitaminas do dia (B12)' : 'Vitaminas do dia' });
+    if (supps.includes('creat')) habits.unshift({ id: 'creat', label: 'Creatina 5 g' });
     const sched = days.map(d => `${DAYN[d]} ${schedule[d]}`).join(' · ');
     return {
       ...base,
@@ -314,6 +355,8 @@
         sub: `Treino${p.trainTime ? ' ' + p.trainTime : ''} · ${sched} · nos outros dias, descanso ativo. ${g.pace}.`,
         care: careSections(cond),
         painLabel: painLabel(cond),
+        supps: suppGuide(p),
+        diet: dietOf(p),
         footer: 'Este plano foi calculado por regras gerais e não substitui acompanhamento profissional.' + (cond.length ? ' Por causa das condições de saúde informadas, valide o treino com médico ou fisioterapeuta.' : '')
       },
       routine: [[p.wake || '06:00', 'Acordar'], ...(p.trainTime ? [[p.trainTime, 'Treino (dias marcados)']] : []), ['22:00', 'Dormir (mínimo 7 h)']]
@@ -340,5 +383,5 @@
     };
   }
 
-  window.PlanGen = { CONDITIONS, GOALS, ACT, build, fixed, bodyFat, targets, ageOf };
+  window.PlanGen = { CONDITIONS, GOALS, ACT, SUPPS, VEGAN_SUPPS, build, fixed, bodyFat, targets, ageOf };
 })();

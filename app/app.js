@@ -869,11 +869,12 @@ screens.guia = () => {
   <section class="card">
     ${P.guide.care.map((c, i) => `<details class="acc" ${i === 0 ? 'open' : ''}><summary>${c.t}</summary><div><ul class="dots small">${c.items.map(x => `<li>${x}</li>`).join('')}${i === 0 && P.mode === 'auto' ? '<li><b>Pare na hora</b> se a dor irradiar, formigar ou adormecer, e procure o médico.</li><li>Registre a dor de 0 a 10 em todo treino.</li>' : ''}</ul></div></details>`).join('')}
     <details class="acc"><summary>💊 Suplementos</summary><div><ul class="clean small">
+      ${P.guide.supps ? P.guide.supps.map(x => `<li><b style="min-width:110px">${esc(x.name)}</b><span>${esc(x.when)}</span></li>`).join('') + '</ul></div></details>' : `
       <li><b style="min-width:90px">Creatina</b><span>5 g por dia, todo dia, no café das ${mealTime('cafe')}</span></li>
       <li><b style="min-width:90px">Whey</b><span>1 dose no lanche das ${mealTime('lanche')} (ou no café em dias corridos)</span></li>
       <li><b style="min-width:90px">Café preto</b><span>Ao acordar, antes do treino</span></li>
       <li><b style="min-width:90px">Vit. D, ômega 3</b><span>Só se exame mostrar deficiência</span></li>
-      <li><b style="min-width:90px">❌ Termogênicos</b><span>Não usar: pouco efeito, atrapalham sono e pressão</span></li></ul></div></details>
+      <li><b style="min-width:90px">❌ Termogênicos</b><span>Não usar: pouco efeito, atrapalham sono e pressão</span></li></ul></div></details>`}
     <details class="acc"><summary>⏰ Rotina diária</summary><div><ul class="clean small">
       ${P.routine.concat([[mealTime('cafe'), 'Café da manhã' + (P.habits.some(h => h.id === 'creat') ? ' + creatina' : '')], [mealTime('almoco'), 'Almoço'], [mealTime('lanche'), 'Lanche'], [mealTime('jantar'), 'Jantar']]).sort((x, y) => hm2min(x[0]) - hm2min(y[0])).map(([h, t]) => `<li><b class="cond" style="min-width:50px;color:var(--accent)">${h}</b><span>${t}</span></li>`).join('')}</ul></div></details>
     <details class="acc"><summary>🍽️ Regras da alimentação</summary><div><ul class="dots small">
@@ -935,9 +936,11 @@ const obSave = () => { try { localStorage.setItem(OB_KEY, JSON.stringify(ui.ob))
 function obProfile(d) {
   return { mode: 'auto', name: (d.name || '').trim(), sex: d.sex === 'f' ? 'f' : 'm', birthYear: num(d.birthYear), heightCm: num(d.heightCm), weightKg: num(d.weightKg),
     waistCm: num(d.waistCm), neckCm: num(d.neckCm), hipCm: num(d.hipCm), goal: d.goal, activity: d.activity, days: (d.days || []).slice(), trainTime: d.trainTime || '',
-    place: d.place, whey: !!d.whey, creatine: !!d.creatine, wake: d.wake || '06:30', diet: { ...(d.diet || {}) }, conditions: (d.conditions || []).filter(c => d.sex === 'f' || c !== 'gestante'),
+    place: d.place, supps: suppsDraft(d), suppOther: (d.suppOther || '').trim(), wake: d.wake || '06:30', diet: { ...(d.diet || {}) }, conditions: (d.conditions || []).filter(c => d.sex === 'f' || c !== 'gestante'),
     otherHealth: (d.otherHealth || '').trim(), pain: num(d.pain) || 0, consentAt: d.consentAt || Date.now() };
 }
+// suplementos marcados (rascunhos antigos tinham só whey/creatine como sim/não)
+const suppsDraft = d => Array.isArray(d.supps) ? d.supps.slice() : [d.whey ? 'whey' : null, d.creatine ? 'creat' : null].filter(Boolean);
 // validação de cada etapa: devolve o texto do problema ou ''
 function obCheck(step, d) {
   if (step === 0 && !d.consent) return 'Marque que você concorda para continuar.';
@@ -982,16 +985,22 @@ function obView() {
     <div class="ob-days">${order.map(i => `<button data-act="ob-day" data-v="${i}" aria-pressed="${(d.days || []).includes(i)}">${dn[i]}</button>`).join('')}</div>
     <p class="tiny muted" style="margin:6px 0 0">${(d.days || []).length} dia(s). Com 3 a 5 dias o plano fica mais completo.</p>
     <div class="fields c2" style="margin-top:12px">${inp('trainTime', 'Horário do treino', '18:00', 'numeric', 'time')}${inp('wake', 'Horário que acorda', '06:30', 'numeric', 'time')}</div>
-    <label class="lb" style="margin-top:12px">Onde vai treinar</label><div class="ob-row">${opt('place', 'gym', 'Academia')}${opt('place', 'home', 'Em casa', 'elástico, halter ou garrafas')}</div>
-    <label class="lb" style="margin-top:12px">Suplementos que já usa ou pretende usar</label>
-    <label class="ob-check"><input type="checkbox" data-ob="whey" ${d.whey ? 'checked' : ''}><span>Whey protein</span></label>
-    <label class="ob-check"><input type="checkbox" data-ob="creatine" ${d.creatine ? 'checked' : ''}><span>Creatina</span></label>`;
+    <label class="lb" style="margin-top:12px">Onde vai treinar</label><div class="ob-row">${opt('place', 'gym', 'Academia')}${opt('place', 'home', 'Em casa', 'elástico, halter ou garrafas')}</div>`;
   }
-  if (st === 5) body = `<h2>Alimentação</h2><p class="muted small">Marque o que se aplica. As refeições do plano trocam os alimentos.</p>
-    <label class="ob-check"><input type="checkbox" data-ob="diet.veg" ${d.diet && d.diet.veg ? 'checked' : ''}><span>Vegetariano (come ovos e laticínios)</span></label>
-    <label class="ob-check"><input type="checkbox" data-ob="diet.lactose" ${d.diet && d.diet.lactose ? 'checked' : ''}><span>Intolerância à lactose</span></label>
+  if (st === 5) {
+    const diet = d.diet && d.diet.vegan ? 'vegan' : d.diet && d.diet.veg ? 'veg' : 'omni', vegan = diet === 'vegan';
+    const sp = suppsDraft(d), missing = PlanGen.VEGAN_SUPPS.filter(x => !sp.includes(x));
+    const dopt = (v, label, sub) => `<button class="ob-opt" data-act="ob-diet" data-v="${v}" aria-pressed="${diet === v}"><b>${label}</b><small>${sub}</small></button>`;
+    body = `<h2>Alimentação</h2><p class="muted small">As refeições do plano trocam os alimentos conforme o que você marcar.</p>
+    <div class="ob-col">${dopt('omni', 'Como de tudo', 'Carnes, ovos e laticínios')}${dopt('veg', 'Vegetariano', 'Sem carne, mas com ovos e laticínios')}${dopt('vegan', 'Vegano', 'Nada de origem animal')}</div>
+    ${vegan ? '' : `<label class="ob-check"><input type="checkbox" data-ob="diet.lactose" ${d.diet && d.diet.lactose ? 'checked' : ''}><span>Intolerância à lactose</span></label>`}
     <label class="ob-check"><input type="checkbox" data-ob="diet.gluten" ${d.diet && d.diet.gluten ? 'checked' : ''}><span>Sem glúten (celíaco ou sensibilidade)</span></label>
-    <p class="tiny muted">Os horários das refeições saem do seu horário de acordar e de treinar. Dá para ajustar depois no Guia.</p>`;
+    <h3 style="margin-top:16px">Suplementos que você usa ou pretende usar</h3>
+    ${vegan ? `<div class="alert sun" style="margin:8px 0"><span class="ic">🌱</span><div><b>Para veganos:</b> a <b>vitamina B12 é indispensável</b>. Também costumam ajudar vitamina D, ômega 3 de algas, proteína vegetal e creatina (que é vegana).${missing.length ? '<br><button class="btn sm" style="margin-top:8px" data-act="ob-vegan-supps">Marcar os recomendados para veganos</button>' : ''}</div></div>` : ''}
+    <div class="ob-supps">${PlanGen.SUPPS.filter(x => !vegan || x.vegan).filter(x => !(vegan && x.id === 'whey')).map(x => `<button class="ob-chip" data-act="ob-supp" data-v="${x.id}" aria-pressed="${sp.includes(x.id)}">${vegan && x.veganLabel ? x.veganLabel : x.label}</button>`).join('')}</div>
+    <label class="lb" style="margin-top:10px">Outro suplemento (opcional)</label><input data-ob="suppOther" value="${esc(d.suppOther || '')}" placeholder="Ex.: zinco, probiótico, melatonina">
+    <p class="tiny muted">Suplementos não substituem comida. Ferro e doses altas de vitaminas só com exame e orientação. Os horários das refeições saem do seu horário de acordar e de treinar e dá para ajustar no Guia.</p>`;
+  }
   if (st === 6) {
     const conds = PlanGen.CONDITIONS.filter(c => !c.female || d.sex === 'f');
     body = `<h2>Saúde</h2><p class="muted small">Marque lesões e condições que você tem, inclusive as que aparecem no seu laudo. O treino tira o que é proibido para cada uma e acrescenta exercícios que fortalecem a região.</p>
@@ -1029,6 +1038,14 @@ const litersOf = bottles => fmt(bottles * BASE.bottleMl / 1000, 1);
 function obAct(a, b) {
   const o = obState(), d = o.d;
   if (a === 'ob-set') { d[b.dataset.k] = isNaN(+b.dataset.v) || b.dataset.k === 'sex' || b.dataset.k === 'goal' || b.dataset.k === 'activity' || b.dataset.k === 'place' ? b.dataset.v : +b.dataset.v; o.err = ''; obSave(); render(true); return true; }
+  if (a === 'ob-diet') {
+    const v = b.dataset.v; d.diet = { ...(d.diet || {}), veg: v !== 'omni', vegan: v === 'vegan' };
+    // vegano não usa whey: troca pela proteína vegetal
+    if (v === 'vegan') { const s = suppsDraft(d); if (s.includes('whey')) d.supps = [...new Set(s.filter(x => x !== 'whey').concat('vegprot'))]; else d.supps = s; d.diet.lactose = false; }
+    obSave(); render(true); return true;
+  }
+  if (a === 'ob-supp') { const s = new Set(suppsDraft(d)), v = b.dataset.v; s.has(v) ? s.delete(v) : s.add(v); d.supps = [...s]; obSave(); render(true); return true; }
+  if (a === 'ob-vegan-supps') { d.supps = [...new Set(suppsDraft(d).concat(PlanGen.VEGAN_SUPPS))]; obSave(); render(true); return true; }
   if (a === 'ob-day') { const v = +b.dataset.v, set = new Set(d.days || []); set.has(v) ? set.delete(v) : set.add(v); d.days = [...set]; obSave(); render(true); return true; }
   if (a === 'ob-back') { o.step = Math.max(0, o.step - 1); o.err = ''; obSave(); render(false); return true; }
   if (a === 'ob-next') {
